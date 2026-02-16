@@ -23,7 +23,6 @@ Orderbook::~Orderbook()
         ordersPruneThread_.join();
 }
 
-// ---------------- Inspection ----------------
 
 size_t Orderbook::Size() const
 {
@@ -31,7 +30,6 @@ size_t Orderbook::Size() const
     return orders_.size();
 }
 
-// ---------------- Matching condition ----------------
 
 bool Orderbook::CanMatch(Side side, Price price) const
 {
