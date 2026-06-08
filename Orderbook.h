@@ -11,7 +11,7 @@
 #include <condition_variable>
 #include <mutex>
 #include <chrono>
-#include <vector>        // <- added
+#include <vector>        
 
 #include "Order.h"
 #include "OrderModify.h"
