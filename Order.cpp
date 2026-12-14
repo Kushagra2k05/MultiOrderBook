@@ -20,6 +20,14 @@ Quantity Order::GetInitialQuantity() const { return initialQuantity_; }
 bool    Order::IsFilled() const { return remainingQuantity_ == 0; }
 
 
+void Order::ToFillAndKill(Price price)
+{
+    if (orderType_ != OrderType::Market)
+        throw std::logic_error("Only market orders can be repriced!");
+    orderType_ = OrderType::FillAndKill;
+    price_ = price;
+}
+
 void Order::Fill(Quantity qty)
 {
     if (qty > remainingQuantity_)

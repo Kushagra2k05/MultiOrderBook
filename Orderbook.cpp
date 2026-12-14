@@ -9,14 +9,20 @@
 
 
 Orderbook::Orderbook()
-    : ordersPruneThread_{ [this] { PruneGoodForDayOrders(); } }
 {
-
+    // The browser build is single-threaded, so it has no expiry thread.
+#ifndef __EMSCRIPTEN__
+    ordersPruneThread_ = std::thread{ [this] { PruneGoodForDayOrders(); } };
+#endif
 }
 
-Orderbook::~Orderbook()
+Orderbook::~Orderbook() noexcept
 {
-    shutdown_.store(true, std::memory_order_release);
+    {
+        // Set the flag under the waiter's mutex so the wake-up cannot be lost.
+        std::scoped_lock lock(shutdownMutex_);
+        shutdown_.store(true, std::memory_order_release);
+    }
     shutdownConditionVariable_.notify_one();
 
     if (ordersPruneThread_.joinable())
@@ -34,63 +40,53 @@ size_t Orderbook::Size() const
 bool Orderbook::CanMatch(Side side, Price price) const
 {
     std::scoped_lock lock(bookMutex_);
+    return CanMatchUnlocked(side, price);
+}
 
-    if (side == Side::Buy) {
-        if (asks_.empty()) return false;
-        return price >= asks_.begin()->first;
-    } else {
-        if (bids_.empty()) return false;
-        return bids_.begin()->first >= price;
-    }
+bool Orderbook::CanMatchUnlocked(Side side, Price price) const
+{
+    if (side == Side::Buy)
+        return !asks_.empty() && price >= asks_.begin()->first;
+
+    return !bids_.empty() && price <= bids_.begin()->first;
 }
 
 // ---------------- CanFullyFill (used by FOK) ----------------
 bool Orderbook::CanFullyFill(Side side, Price price, Quantity quantity) const
 {
     std::scoped_lock lock(bookMutex_);
-
-    if (!CanMatch(side, price))
-        return false;
-
-    std::optional<Price> threshold;
-    if (side == Side::Buy) {
-        if (asks_.empty()) return false;
-        threshold = asks_.begin()->first;
-    } else {
-        if (bids_.empty()) return false;
-        threshold = bids_.begin()->first;
-    }
-
-
-    if (side == Side::Buy) {
-        for (const auto& [levelPrice, list] : asks_) {
-            if (levelPrice > price) break;
-
-            Quantity levelQuantity = std::accumulate(
-                list.begin(), list.end(), Quantity(0),
-                [](Quantity acc, const OrderPointer& o) { return acc + o->GetRemainingQuantity(); });
-
-            if (quantity <= levelQuantity) return true;
-            quantity -= levelQuantity;
-        }
-    } else {
-        
-        for (const auto& [levelPrice, list] : bids_) {
-            if (levelPrice < price) break;
-
-            Quantity levelQuantity = std::accumulate(
-                list.begin(), list.end(), Quantity(0),
-                [](Quantity acc, const OrderPointer& o) { return acc + o->GetRemainingQuantity(); });
-
-            if (quantity <= levelQuantity) return true;
-            quantity -= levelQuantity;
-        }
-    }
-
-    return false;
+    return CanFullyFillUnlocked(side, price, quantity);
 }
 
-Traders Orderbook::MatchOrdersUnlocked()
+bool Orderbook::CanFullyFillUnlocked(Side side, Price price, Quantity quantity) const
+{
+    if (!CanMatchUnlocked(side, price))
+        return false;
+
+    // Walk the opposite side from the best price until the limit is passed.
+    auto walk = [&](const auto& levels, auto withinLimit)
+    {
+        for (const auto& [levelPrice, orders] : levels) {
+            if (!withinLimit(levelPrice))
+                break;
+
+            for (const auto& order : orders) {
+                if (quantity <= order->GetRemainingQuantity())
+                    return true;
+                quantity -= order->GetRemainingQuantity();
+            }
+        }
+        return false;
+    };
+
+    if (side == Side::Buy)
+        return walk(asks_, [price](Price p) { return p <= price; });
+
+    return walk(bids_, [price](Price p) { return p >= price; });
+}
+
+// Trades execute at the resting order's price, not the incoming order's.
+Traders Orderbook::MatchOrdersUnlocked(Side aggressor)
 {
     Traders trades;
 
@@ -104,6 +100,7 @@ Traders Orderbook::MatchOrdersUnlocked()
 
         auto& bidList = bidIt->second;
         auto& askList = askIt->second;
+        const Price tradePrice = aggressor == Side::Buy ? askIt->first : bidIt->first;
 
         while (!bidList.empty() && !askList.empty())
         {
@@ -116,10 +113,9 @@ Traders Orderbook::MatchOrdersUnlocked()
             ask->Fill(qty);
 
             trades.emplace_back(
-                TradeInfo{ bid->GetOrderId(), bid->GetPrice(), qty },
-                TradeInfo{ ask->GetOrderId(), ask->GetPrice(), qty }
+                TradeInfo{ bid->GetOrderId(), tradePrice, qty },
+                TradeInfo{ ask->GetOrderId(), tradePrice, qty }
             );
-
 
             if (bid->IsFilled()) {
                 orders_.erase(bid->GetOrderId());
@@ -138,167 +134,103 @@ Traders Orderbook::MatchOrdersUnlocked()
     return trades;
 }
 
-Traders Orderbook::MatchOrders()
-{
-    std::scoped_lock lock(bookMutex_);
-    return MatchOrdersUnlocked();
-}
-
 // ---------------- Add Order ----------------
 
 Traders Orderbook::AddOrder(OrderPointer order)
 {
-    
-    if (order->GetOrderType() == OrderType::FillOrKill)
-    {
-        if (!CanFullyFill(order->GetSide(), order->GetPrice(), order->GetInitialQuantity()))
-            return {};
-    }
-
     std::scoped_lock lock(bookMutex_);
-
-    if (orders_.count(order->GetOrderId()))
-        return {};
-
-    
-    if (order->GetOrderType() == OrderType::FillAndKill &&
-        ! ( (order->GetSide() == Side::Buy && !asks_.empty() && order->GetPrice() >= asks_.begin()->first)
-         || (order->GetSide() == Side::Sell && !bids_.empty() && bids_.begin()->first >= order->GetPrice()) )
-    ) {
-        return {};
-    }
-
-    OrderPointers::iterator it;
-
-    if (order->GetSide() == Side::Buy)
-    {
-        auto& list = bids_[order->GetPrice()];
-        list.push_back(order);
-        it = std::prev(list.end());
-    }
-    else
-    {
-        auto& list = asks_[order->GetPrice()];
-        list.push_back(order);
-        it = std::prev(list.end());
-    }
-
-    orders_.insert({ order->GetOrderId(), { order, it } });
-
-    
-    return MatchOrdersUnlocked();
+    return AddOrderUnlocked(std::move(order));
 }
 
+Traders Orderbook::AddOrderUnlocked(OrderPointer order)
+{
+    if (!order || order->GetRemainingQuantity() <= 0 || orders_.contains(order->GetOrderId()))
+        return {};
+
+    const Side side = order->GetSide();
+
+    if (order->GetOrderType() == OrderType::Market)
+    {
+        if (side == Side::Buy) {
+            if (asks_.empty()) return {};
+            order->ToFillAndKill(asks_.rbegin()->first); // highest ask
+        } else {
+            if (bids_.empty()) return {};
+            order->ToFillAndKill(bids_.rbegin()->first); // lowest bid
+        }
+    }
+
+    if (order->GetPrice() <= 0)
+        return {};
+
+    if (order->GetOrderType() == OrderType::FillAndKill && !CanMatchUnlocked(side, order->GetPrice()))
+        return {};
+
+    // Checked under the same lock as the insert, so the book cannot change in between.
+    if (order->IsFillOrKill() &&
+        !CanFullyFillUnlocked(side, order->GetPrice(), order->GetRemainingQuantity()))
+        return {};
+
+    auto& level = side == Side::Buy ? bids_[order->GetPrice()] : asks_[order->GetPrice()];
+    level.push_back(order);
+    orders_.insert({ order->GetOrderId(), { order, std::prev(level.end()) } });
+
+    Traders trades = MatchOrdersUnlocked(side);
+
+    // A Fill-And-Kill remainder never rests.
+    if (order->GetOrderType() == OrderType::FillAndKill)
+        CancelOrderInternal(order->GetOrderId());
+
+    return trades;
+}
+
+// ---------------- Cancel and modify ----------------
 
 void Orderbook::CancelOrder(OrderId id)
 {
     std::scoped_lock lock(bookMutex_);
-
-    
-    if (!orders_.contains(id)) return;
-
     CancelOrderInternal(id);
 }
 
-
-
 void Orderbook::CancelOrderInternal(OrderId orderId)
 {
-    
-    if (!orders_.contains(orderId))
+    const auto found = orders_.find(orderId);
+    if (found == orders_.end())
         return;
 
-    const auto entry = orders_.at(orderId);
-    OrderPointer order = entry.order_;
-    auto iter = entry.location_;
-    orders_.erase(orderId);
+    const OrderPointer order = found->second.order_;
+    const auto location = found->second.location_;
+    orders_.erase(found);
 
-    Price p = order->GetPrice();
+    auto eraseFrom = [&](auto& levels)
+    {
+        auto level = levels.find(order->GetPrice());
+        level->second.erase(location);
+        if (level->second.empty())
+            levels.erase(level);
+    };
 
     if (order->GetSide() == Side::Sell)
-    {
-        auto it = asks_.find(p);
-        if (it != asks_.end()) {
-            auto& lvl = it->second;
-            lvl.erase(iter);
-            if (lvl.empty()) asks_.erase(it);
-        }
-    }
+        eraseFrom(asks_);
     else
-    {
-        auto it = bids_.find(p);
-        if (it != bids_.end()) {
-            auto& lvl = it->second;
-            lvl.erase(iter);
-            if (lvl.empty()) bids_.erase(it);
-        }
-    }
-
-
+        eraseFrom(bids_);
 }
 
-void Orderbook::CancelOrders(const OrderIds& orderIds)
+// The request's quantity becomes the new open quantity. Invalid requests leave
+// the original order untouched.
+Traders Orderbook::ModifyOrder(const OrderModify& req)
 {
     std::scoped_lock lock(bookMutex_);
 
-    for (const auto& id : orderIds)
-        CancelOrderInternal(id);
-}
-
-
-
-Traders Orderbook::MatchOrder(const OrderModify& req)
-{
-    std::scoped_lock lock(bookMutex_);
-
-    if (!orders_.contains(req.GetOrderId()))
+    const auto found = orders_.find(req.GetOrderId());
+    if (found == orders_.end() || req.GetPrice() <= 0 || req.GetQuantity() <= 0)
         return {};
 
-    auto [oldOrder, oldIter] = orders_[req.GetOrderId()];
+    const OrderType type = found->second.order_->GetOrderType();
+    CancelOrderInternal(req.GetOrderId());
 
-
-    {
-        Price p = oldOrder->GetPrice();
-        if (oldOrder->GetSide() == Side::Sell) {
-            auto it = asks_.find(p);
-            if (it != asks_.end()) {
-                it->second.erase(oldIter);
-                if (it->second.empty()) asks_.erase(it);
-            }
-        } else {
-            auto it = bids_.find(p);
-            if (it != bids_.end()) {
-                it->second.erase(oldIter);
-                if (it->second.empty()) bids_.erase(it);
-            }
-        }
-        orders_.erase(req.GetOrderId());
-    }
-
-    
-    OrderPointer updated = std::make_shared<Order>(
-        oldOrder->GetOrderType(),
-        req.GetOrderId(),
-        req.GetSide(),
-        req.GetPrice(),
-        req.GetQuantity()
-    );
-
-    OrderPointers::iterator it;
-    if (updated->GetSide() == Side::Buy) {
-        auto& list = bids_[updated->GetPrice()];
-        list.push_back(updated);
-        it = std::prev(list.end());
-    } else {
-        auto& list = asks_[updated->GetPrice()];
-        list.push_back(updated);
-        it = std::prev(list.end());
-    }
-
-    orders_.insert({ updated->GetOrderId(), { updated, it } });
-
-    
-    return MatchOrdersUnlocked();
+    return AddOrderUnlocked(std::make_shared<Order>(
+        type, req.GetOrderId(), req.GetSide(), req.GetPrice(), req.GetQuantity()));
 }
 
 
@@ -359,40 +291,27 @@ void Orderbook::PruneGoodForDayOrders()
         now_parts.tm_hour = marketClose.count();
         now_parts.tm_min = 0;
         now_parts.tm_sec = 0;
+        now_parts.tm_isdst = -1;
 
-        
-        auto nextPruneTime = system_clock::from_time_t(std::mktime(&now_parts));
-
-        
-        auto waitDuration = nextPruneTime - now + milliseconds(100);
+        const auto nextPruneTime = system_clock::from_time_t(std::mktime(&now_parts));
 
         {
-            
             std::unique_lock<std::mutex> waitLock(shutdownMutex_);
 
-            
-            if (shutdown_.load(std::memory_order_acquire) ||
-                shutdownConditionVariable_.wait_for(waitLock, waitDuration) == std::cv_status::no_timeout)
-            {
+            // Returns true only on shutdown; spurious wake-ups keep waiting.
+            if (shutdownConditionVariable_.wait_until(waitLock, nextPruneTime,
+                    [this] { return shutdown_.load(std::memory_order_acquire); }))
                 return;
-            }
         }
 
-    
+        std::scoped_lock bookLock(bookMutex_);
+
         OrderIds toCancel;
-        {
-            std::scoped_lock bookLock(bookMutex_);
+        for (const auto& [id, entry] : orders_)
+            if (entry.order_->IsGoodForDay())
+                toCancel.push_back(id);
 
-            for (const auto& [id, entry] : orders_)
-            {
-                const OrderPointer& o = entry.order_;
-                if (o->IsGoodForDay()) {
-                    toCancel.push_back(id);
-                }
-            }
-        }
-
-        if (!toCancel.empty())
-            CancelOrders(toCancel);
+        for (const auto id : toCancel)
+            CancelOrderInternal(id);
     }
 }

@@ -1,0 +1,20 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitizer: [none, "address,undefined", thread]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: |
+          FLAGS=""
+          if [ "${{ matrix.sanitizer }}" != "none" ]; then
+            FLAGS="-fsanitize=${{ matrix.sanitizer }} -fno-sanitize-recover=all -g"
+          fi
+          cmake -S . -B build -DCMAKE_CXX_FLAGS="$FLAGS" -DCMAKE_EXE_LINKER_FLAGS="$FLAGS"
+      - run: cmake --build build -j
+      - run: ctest --test-dir build --output-on-failure

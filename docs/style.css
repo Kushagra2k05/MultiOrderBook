@@ -1,0 +1,38 @@
+:root{--bg:#e9eef2;--panel:#fff;--ink:#132436;--mute:#5b6b7b;--line:#d3dce4;--buy:#0b62c4;--sell:#c2440e;--buy-tint:#cfe2f8;--sell-tint:#f9dccd}
+*{box-sizing:border-box}
+body{margin:0;padding:28px clamp(14px,4vw,48px);background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;align-items:end;margin-bottom:22px}
+h1{margin:0;font-size:30px;letter-spacing:-.02em}
+h2{margin:0 0 10px;font-size:16px}
+header p{margin:4px 0 0;color:var(--mute)}
+.tools{display:flex;gap:8px}
+button,select,input{font:inherit;color:inherit;border:1px solid var(--line);border-radius:6px;background:var(--panel);padding:8px 12px}
+button{cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--buy);outline-offset:2px}
+button[aria-pressed=true]{background:var(--ink);color:#fff}
+main{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:18px;align-items:start}
+section,form{background:var(--panel);border-radius:10px;padding:18px;min-width:0}
+table{width:100%;border-collapse:collapse}
+th{font-weight:400;color:var(--mute);font-size:13px;text-align:right;padding:4px 8px;border-bottom:1px solid var(--line)}
+td{text-align:right;padding:4px 8px}
+.ladder{table-layout:fixed}
+.ladder th:nth-child(2){text-align:center;width:22%}
+.ladder th:nth-child(3),.ladder td.ask{text-align:left}
+.ladder td{height:30px;font-size:16px}
+.ladder td.price{text-align:center;padding:0;border-inline:1px solid var(--line)}
+.price button{width:100%;border:0;border-radius:0;padding:3px;font-weight:600;background:transparent}
+.price button:hover{background:var(--bg)}
+td.bid{background:linear-gradient(to left,var(--buy-tint) var(--w),transparent var(--w));color:var(--buy)}
+td.ask{background:linear-gradient(to right,var(--sell-tint) var(--w),transparent var(--w));color:var(--sell)}
+tr.spread td{height:26px;text-align:center;color:var(--mute);font-size:13px;border-block:1px dashed var(--line)}
+.summary{margin:0 0 8px;color:var(--mute)}
+.hint{color:var(--mute);font-size:13px;margin:8px 0 0}
+label{display:block;margin-top:12px}
+label input,label select{display:block;width:100%;margin-top:4px}
+.sides{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+.sides button{border:0;color:#fff;font-weight:600;padding:12px}
+.buy{background:var(--buy)}.sell{background:var(--sell)}
+#result{min-height:3em;margin:12px 0 0}
+.b{color:var(--buy)}.s{color:var(--sell)}
+.empty td{text-align:left;color:var(--mute);padding-block:12px}
+@media(max-width:760px){main{grid-template-columns:minmax(0,1fr)}}

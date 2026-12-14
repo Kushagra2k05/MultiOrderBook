@@ -11,7 +11,7 @@
 #include <condition_variable>
 #include <mutex>
 #include <chrono>
-#include <vector>        
+#include <vector>
 
 #include "Order.h"
 #include "OrderModify.h"
@@ -40,11 +40,10 @@ public:
     // Matching helpers
     bool CanMatch(Side side, Price price) const;
 
-    // Matching operations
-    Traders MatchOrders(); // public thread-safe wrapper (locks internally)
+    // Order operations (thread-safe)
     Traders AddOrder(OrderPointer order);
     void CancelOrder(OrderId id);
-    Traders MatchOrder(const OrderModify& req);
+    Traders ModifyOrder(const OrderModify& req); // loses time priority
     bool CanFullyFill(Side side, Price price, Quantity quantity) const;
 
     // Market depth / L2/L3 infos
@@ -68,17 +67,17 @@ private:
     // Background pruning thread: started in ctor, joined in dtor.
     void PruneGoodForDayOrders();
 
-    // Internal cancel helpers (assume caller holds bookMutex_)
-    void CancelOrderInternal(OrderId orderId);
-    void CancelOrders(const OrderIds& orderIds);
-
     std::atomic<bool> shutdown_{false};
     std::condition_variable shutdownConditionVariable_;
     std::mutex shutdownMutex_; // used only with condition_variable wait
-    std::thread ordersPruneThread_;
+    std::thread ordersPruneThread_; // keep last: starts after everything it uses
 
-    // ---------- Internal helpers (assume bookMutex_ is locked) ----------
-    Traders MatchOrdersUnlocked();
+    // ---------- Internal helpers (caller holds bookMutex_) ----------
+    bool CanMatchUnlocked(Side side, Price price) const;
+    bool CanFullyFillUnlocked(Side side, Price price, Quantity quantity) const;
+    Traders AddOrderUnlocked(OrderPointer order);
+    Traders MatchOrdersUnlocked(Side aggressor);
+    void CancelOrderInternal(OrderId orderId);
 };
 
 #endif // ORDERBOOK_H

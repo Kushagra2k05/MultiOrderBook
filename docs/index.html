@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MultiOrderBook: live matching engine</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-sans@5/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-sans@5/600.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div>
+    <h1>MultiOrderBook</h1>
+    <p>A C++20 matching engine running in your browser. Send an order and watch it match by price, then time.</p>
+  </div>
+  <div class="tools">
+    <button id="flow" aria-pressed="false">Start random orders</button>
+    <button id="reset">Reset book</button>
+  </div>
+</header>
+
+<main>
+  <section class="ladder-wrap">
+    <h2>Order book</h2>
+    <p class="summary" id="summary"></p>
+    <table class="ladder">
+      <thead><tr><th>Buy quantity</th><th>Price</th><th>Sell quantity</th></tr></thead>
+      <tbody id="ladder"></tbody>
+    </table>
+    <p class="hint">Click a price to copy it into your order.</p>
+  </section>
+
+  <form id="ticket">
+    <h2>New order</h2>
+    <label>Order type
+      <select id="type">
+        <option value="0">Limit (good till cancelled)</option>
+        <option value="4">Market</option>
+        <option value="2">Fill and kill</option>
+        <option value="3">Fill or kill</option>
+      </select>
+    </label>
+    <p class="hint" id="explain"></p>
+    <label>Price <input id="price" type="number" min="1" max="1000000" step="1" value="100" required></label>
+    <label>Quantity <input id="qty" type="number" min="1" max="1000000" step="1" value="10" required></label>
+    <div class="sides">
+      <button class="buy" name="side" value="0">Buy</button>
+      <button class="sell" name="side" value="1">Sell</button>
+    </div>
+    <p id="result" role="status"></p>
+  </form>
+
+  <section>
+    <h2>Trades</h2>
+    <table><thead><tr><th>Price</th><th>Quantity</th><th>Buy order</th><th>Sell order</th></tr></thead><tbody id="tape"></tbody></table>
+  </section>
+
+  <section>
+    <h2>Open orders</h2>
+    <table><thead><tr><th>Order</th><th>Side</th><th>Price</th><th>Left</th><th></th></tr></thead><tbody id="orders"></tbody></table>
+  </section>
+</main>
+
+<script src="engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
