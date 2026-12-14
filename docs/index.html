@@ -3,46 +3,64 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MultiOrderBook: live matching engine</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-sans@5/400.css">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-sans@5/600.css">
+<title>MultiOrderBook: trading terminal</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
-  <div>
+  <div class="brand">
     <h1>MultiOrderBook</h1>
-    <p>A C++20 matching engine running in your browser. Send an order and watch it match by price, then time.</p>
+    <p>DEMO/INR, simulated market on a C++20 matching engine</p>
   </div>
+  <dl class="stats">
+    <div class="last"><dt>Last price</dt><dd id="last">-</dd></div>
+    <div><dt>Change</dt><dd id="change">-</dd></div>
+    <div><dt>High</dt><dd id="high">-</dd></div>
+    <div><dt>Low</dt><dd id="low">-</dd></div>
+    <div><dt>Volume</dt><dd id="volume">-</dd></div>
+  </dl>
   <div class="tools">
-    <button id="flow" aria-pressed="false">Start random orders</button>
-    <button id="reset">Reset book</button>
+    <button id="flow" type="button">Pause market</button>
+    <button id="reset" type="button">Restart</button>
   </div>
 </header>
 
+<aside class="about">
+  <h2>This is not a frontend project. Please look at the backend.</h2>
+  <p>The real work is a matching engine written in C++20. This page is only a window for watching it run, and the market you see is simulated.</p>
+  <p>The engine handles price-time priority, limit, market, fill-and-kill and fill-or-kill orders, cancel and modify, and Good-For-Day expiry (not in this browser version). It has unit tests that run under sanitizers in CI.</p>
+  <p class="links"><a href="https://github.com/Kushagra2k05/MultiOrderBook/blob/main/Orderbook.cpp">Read the engine code</a> <a href="https://github.com/Kushagra2k05/MultiOrderBook/tree/main/tests">See the tests</a> <a href="https://github.com/Kushagra2k05/MultiOrderBook#readme">How it is designed</a></p>
+</aside>
+
 <main>
-  <section class="ladder-wrap">
+  <section class="charts">
+    <h2>Price</h2>
+    <p class="note" id="ohlc"></p>
+    <canvas id="candles" role="img" aria-label="Candlestick chart of trade prices with volume"></canvas>
+    <h2>Market depth</h2>
+    <canvas id="depth" role="img" aria-label="Chart of total buy and sell quantity by price"></canvas>
+  </section>
+
+  <section class="book">
     <h2>Order book</h2>
-    <p class="summary" id="summary"></p>
     <table class="ladder">
-      <thead><tr><th>Buy quantity</th><th>Price</th><th>Sell quantity</th></tr></thead>
+      <thead><tr><th>Price</th><th>Quantity</th><th>Total</th></tr></thead>
       <tbody id="ladder"></tbody>
     </table>
-    <p class="hint">Click a price to copy it into your order.</p>
   </section>
 
   <form id="ticket">
-    <h2>New order</h2>
+    <h2>Place order</h2>
     <label>Order type
       <select id="type">
-        <option value="0">Limit (good till cancelled)</option>
+        <option value="0">Limit</option>
         <option value="4">Market</option>
         <option value="2">Fill and kill</option>
         <option value="3">Fill or kill</option>
       </select>
     </label>
-    <p class="hint" id="explain"></p>
-    <label>Price <input id="price" type="number" min="1" max="1000000" step="1" value="100" required></label>
+    <p class="note" id="explain"></p>
+    <label>Price <input id="price" type="number" min="0.05" max="100000" step="0.05" required></label>
     <label>Quantity <input id="qty" type="number" min="1" max="1000000" step="1" value="10" required></label>
     <div class="sides">
       <button class="buy" name="side" value="0">Buy</button>
@@ -51,13 +69,13 @@
     <p id="result" role="status"></p>
   </form>
 
-  <section>
-    <h2>Trades</h2>
+  <section class="trades">
+    <h2>Recent trades</h2>
     <table><thead><tr><th>Price</th><th>Quantity</th><th>Buy order</th><th>Sell order</th></tr></thead><tbody id="tape"></tbody></table>
   </section>
 
-  <section>
-    <h2>Open orders</h2>
+  <section class="mine">
+    <h2>Your open orders</h2>
     <table><thead><tr><th>Order</th><th>Side</th><th>Price</th><th>Left</th><th></th></tr></thead><tbody id="orders"></tbody></table>
   </section>
 </main>

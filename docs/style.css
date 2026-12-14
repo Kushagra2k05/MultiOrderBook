@@ -1,38 +1,50 @@
-:root{--bg:#e9eef2;--panel:#fff;--ink:#132436;--mute:#5b6b7b;--line:#d3dce4;--buy:#0b62c4;--sell:#c2440e;--buy-tint:#cfe2f8;--sell-tint:#f9dccd}
+:root{color-scheme:dark;--bg:#101724;--panel:#182133;--line:#26334a;--ink:#dce3ef;--mute:#8492aa;--up:#26a69a;--down:#ef5350;--up-tint:rgba(38,166,154,.18);--down-tint:rgba(239,83,80,.18)}
 *{box-sizing:border-box}
-body{margin:0;padding:28px clamp(14px,4vw,48px);background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,sans-serif;font-variant-numeric:tabular-nums}
-header{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;align-items:end;margin-bottom:22px}
-h1{margin:0;font-size:30px;letter-spacing:-.02em}
-h2{margin:0 0 10px;font-size:16px}
-header p{margin:4px 0 0;color:var(--mute)}
+body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.45 system-ui,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+header{display:flex;flex-wrap:wrap;gap:12px 36px;align-items:center;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+h1{margin:0;font-size:18px}
+h2{margin:0 0 6px;font-size:13px}
+.brand p{margin:0;color:var(--mute)}
+.stats{display:flex;flex-wrap:wrap;gap:8px 28px;margin:0;flex:1}
+.stats dt{color:var(--mute);font-size:12px}
+.stats dd{margin:0;font-size:15px;font-weight:600}
+.stats .last dd{font-size:21px;line-height:1.15}
+.up{color:var(--up)}.down{color:var(--down)}
 .tools{display:flex;gap:8px}
-button,select,input{font:inherit;color:inherit;border:1px solid var(--line);border-radius:6px;background:var(--panel);padding:8px 12px}
+button,select,input{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:7px 10px}
 button{cursor:pointer}
-button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--buy);outline-offset:2px}
-button[aria-pressed=true]{background:var(--ink);color:#fff}
-main{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:18px;align-items:start}
-section,form{background:var(--panel);border-radius:10px;padding:18px;min-width:0}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid #6ea8fe;outline-offset:1px}
+main{display:grid;gap:4px;padding:4px;grid-template-columns:minmax(0,1fr) 290px 270px;grid-template-areas:"charts book ticket" "trades trades mine"}
+section,form{background:var(--panel);padding:10px 12px;min-width:0}
+.charts{grid-area:charts}.book{grid-area:book}form{grid-area:ticket}.trades{grid-area:trades}.mine{grid-area:mine}
+canvas{display:block;width:100%}
+#candles{height:380px;margin-bottom:12px}
+#depth{height:160px}
+.note{margin:0 0 6px;color:var(--mute);min-height:1.45em}
 table{width:100%;border-collapse:collapse}
-th{font-weight:400;color:var(--mute);font-size:13px;text-align:right;padding:4px 8px;border-bottom:1px solid var(--line)}
-td{text-align:right;padding:4px 8px}
+th{font-weight:400;color:var(--mute);text-align:right;padding:3px 6px}
+td{text-align:right;padding:2px 6px}
+th:first-child,td:first-child{text-align:left}
 .ladder{table-layout:fixed}
-.ladder th:nth-child(2){text-align:center;width:22%}
-.ladder th:nth-child(3),.ladder td.ask{text-align:left}
-.ladder td{height:30px;font-size:16px}
-.ladder td.price{text-align:center;padding:0;border-inline:1px solid var(--line)}
-.price button{width:100%;border:0;border-radius:0;padding:3px;font-weight:600;background:transparent}
-.price button:hover{background:var(--bg)}
-td.bid{background:linear-gradient(to left,var(--buy-tint) var(--w),transparent var(--w));color:var(--buy)}
-td.ask{background:linear-gradient(to right,var(--sell-tint) var(--w),transparent var(--w));color:var(--sell)}
-tr.spread td{height:26px;text-align:center;color:var(--mute);font-size:13px;border-block:1px dashed var(--line)}
-.summary{margin:0 0 8px;color:var(--mute)}
-.hint{color:var(--mute);font-size:13px;margin:8px 0 0}
-label{display:block;margin-top:12px}
-label input,label select{display:block;width:100%;margin-top:4px}
-.sides{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
-.sides button{border:0;color:#fff;font-weight:600;padding:12px}
-.buy{background:var(--buy)}.sell{background:var(--sell)}
-#result{min-height:3em;margin:12px 0 0}
-.b{color:var(--buy)}.s{color:var(--sell)}
-.empty td{text-align:left;color:var(--mute);padding-block:12px}
-@media(max-width:760px){main{grid-template-columns:minmax(0,1fr)}}
+.ladder tbody tr{height:24px}
+.ladder button{border:0;background:none;padding:0;font-weight:600}
+tr.ask{background:linear-gradient(to left,var(--down-tint) var(--w),transparent var(--w))}
+tr.bid{background:linear-gradient(to left,var(--up-tint) var(--w),transparent var(--w))}
+tr.ask button{color:var(--down)}tr.bid button{color:var(--up)}
+tr.spread td{text-align:center;color:var(--mute);border-block:1px solid var(--line);height:30px}
+label{display:block;margin-top:10px;color:var(--mute)}
+label input,label select{display:block;width:100%;margin-top:3px;color:var(--ink)}
+input:disabled{opacity:.45}
+.sides{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.sides button{border:0;font-weight:700;padding:11px;color:#fff}
+.buy{background:#127d73}.sell{background:#c23a38}
+#result{min-height:3em}
+.mine button{padding:1px 8px}
+.empty td{color:var(--mute);padding-block:10px}
+@media(max-width:1100px){main{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"charts charts" "book ticket" "trades mine"}}
+@media(max-width:640px){main{grid-template-columns:minmax(0,1fr);grid-template-areas:"charts" "ticket" "book" "trades" "mine"}#candles{height:260px}}
+.about{margin:4px 4px 0;padding:16px 18px;background:#2b2715;border:2px solid #e3b341;border-radius:4px}
+.about h2{font-size:21px;margin:0 0 6px;color:#f2c94c}
+.about p{margin:4px 0;font-size:15px;max-width:90ch}
+.about .links{display:flex;flex-wrap:wrap;gap:6px 24px;margin-top:10px}
+.about a{color:#8ab8ff;font-weight:600}
