@@ -1,147 +1,58 @@
-# Multi-Order Book Engine (C++)
+# MultiOrderBook
 
-A **high-performance, deterministic multi-order book engine** implemented in modern C++, designed to model real-world exchange matching behavior with strict correctness guarantees.
+A C++20 limit order book and matching engine for a single instrument, with price-time priority.
 
-This project focuses on **systems design, data-structure efficiency, and correctness-critical logic**, rather than being a toy DSA implementation.
+## Build and run
 
----
+Needs CMake 3.20+ and a C++20 compiler. GoogleTest is downloaded on first configure.
 
-## Features
+```sh
+cmake -S . -B build
+cmake --build build
+ctest --test-dir build --output-on-failure
+./build/orderbook_demo
+```
 
-- Price–time priority matching (industry standard)
-- Support for real exchange order types:
-  - Good-Till-Cancel (GTC)
-  - Good-For-Day (GFD)
-  - Fill-And-Kill (FAK)
-  - Fill-Or-Kill (FOK)
-  - Market orders
-- Partial and full fills with deterministic outcomes
-- Clean separation of concerns:
-  - Order lifecycle
-  - Matching logic
-  - Order book state
-- Designed for extensibility toward low-latency trading systems
+## Web demo
 
----
+`docs/index.html` is a UI for the engine, compiled to WebAssembly. Open the file in a browser, or serve it with GitHub Pages (Settings, Pages, deploy from branch `main`, folder `/docs`).
 
-## Order Matching Logic
+After changing the C++ code, rebuild it with `./web/build.sh` (needs Emscripten).
 
-The engine enforces **strict price–time priority**:
+The demo is single-threaded, so it has no Good-For-Day expiry.
 
-1. Best price is matched first  
-   - Highest bid vs lowest ask
-2. FIFO ordering within the same price level
-3. Partial fills supported
-4. Remaining quantity handled according to order type semantics
+## Order types
 
-This guarantees deterministic and reproducible results, a critical requirement for trading systems.
+| Type | Behaviour |
+|---|---|
+| Good-Till-Cancel | Rests until filled or cancelled |
+| Good-For-Day | Rests until filled, cancelled, or 16:00 local time |
+| Fill-And-Kill | Fills what it can immediately; the rest is discarded |
+| Fill-Or-Kill | Fills completely and immediately, or not at all |
+| Market | Takes available liquidity at any price; the rest is discarded |
 
----
+## Matching rules
 
-## High-Level Architecture
+- Best price first, then first-in first-out within a price.
+- Trades execute at the resting order's price.
+- Modifying an order loses its time priority.
+- Orders with non-positive price or quantity, or a duplicate open ID, are ignored.
 
-Order
-├─ Immutable metadata (ID, side, type)
-└─ Mutable state (remaining quantity)
+## Design
 
-Price Level
-├─ FIFO queue of orders
-└─ Maintains time priority
+| Structure | Purpose |
+|---|---|
+| `std::map<Price, std::list<OrderPointer>>` per side | Sorted price levels, FIFO within each |
+| `std::unordered_map<OrderId, OrderEntry>` | Finds an order and its position in the list |
 
-Order Book
-├─ Buy side (sorted descending by price)
-├─ Sell side (sorted ascending by price)
-└─ Matching engine
-Performance Considerations
+Finding a price level is O(log L) for L levels. Cancelling is average O(1) to locate and unlink the order, plus O(log L) to find its level.
 
-O(log N) price-level lookup
+One mutex guards the book. A background thread expires Good-For-Day orders.
 
-O(1) FIFO operations within a price level
+## Known limits
 
-Minimal copying and controlled memory ownership
-
-Easily extensible to:
-
-Cache-aware data layouts
-
-Lock-free or concurrent matching
-
-Latency benchmarking
-
-The implementation prioritizes correctness and clarity first, reflecting real production development practices.
-
-Correctness Guarantees
-
-No over-execution of orders
-
-No invalid partial states
-
-Strict enforcement of order semantics
-
-Consistent order book state after every operation
-
-Defensive validation against invalid inputs
-
-Why This Project
-
-This project demonstrates:
-
-Practical understanding of exchange mechanics
-
-Strong systems programming fundamentals
-
-C++ proficiency beyond syntax
-
-Ability to design and reason about stateful, correctness-critical software
-
-Relevant to roles involving:
-
-Backend infrastructure
-
-Low-latency systems
-
-Distributed systems
-
-Financial and trading platforms
-
-Future Enhancements
-
-Order cancellation and modification
-
-Multi-instrument support
-
-Persistence and recovery
-
-Thread-safe matching
-
-Market data feed simulation
-
-FIX protocol integration
-
-Tech Stack
-
-Language: C++
-
-Paradigm: Object-oriented, performance-aware design
-
-Focus: Determinism, correctness, extensibility
-
-Author
-
-Kushagra Srivastava
-Engineering student interested in systems programming, low-latency software, and algorithmic correctness.
-The design mirrors real exchange implementations where **orders are grouped by price level and sequenced by arrival time**.
-
----
-
-## Example Usage
-
-```cpp
-Order order(
-    OrderType::FillOrKill,
-    orderId,
-    Side::Buy,
-    price,
-    quantity
-);
-
+- Single instrument, no persistence, no network interface.
+- One lock for the whole book, so operations do not run in parallel.
+- Depth queries walk every resting order.
+- No benchmarks yet.
+- Rejected orders return an empty trade list, with no reason given.

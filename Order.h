@@ -38,6 +38,9 @@ public:
     
     void Fill(Quantity qty);
 
+    // Turns a market order into a Fill-And-Kill order priced to sweep the book.
+    void ToFillAndKill(Price price);
+
     
     bool IsFillOrKill() const { return orderType_ == OrderType::FillOrKill; }
     bool IsGoodForDay() const { return orderType_ == OrderType::GoodForDay; }
