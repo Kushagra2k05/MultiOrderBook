@@ -7,7 +7,7 @@ const explanations = {
 };
 let engine, timer, tape = [];
 
-Module.onRuntimeInitialized = () => {
+function start() {
   engine = {
     reset: Module.cwrap('ob_reset', null, []),
     place: Module.cwrap('ob_place', 'string', ['number', 'number', 'number', 'number']),
@@ -15,7 +15,7 @@ Module.onRuntimeInitialized = () => {
     state: Module.cwrap('ob_state', 'string', [])
   };
   seed();
-};
+}
 
 function place(type, side, price, qty) {
   const r = JSON.parse(engine.place(type, side, price, qty));
@@ -106,3 +106,7 @@ function setFlow(on) {
 }
 $('flow').addEventListener('click', () => engine && setFlow($('flow').getAttribute('aria-pressed') !== 'true'));
 $('reset').addEventListener('click', () => { if (engine) { setFlow(false); seed(); } });
+
+// The engine may already be ready by the time this script runs.
+if (Module.calledRun) start();
+else Module.onRuntimeInitialized = start;
